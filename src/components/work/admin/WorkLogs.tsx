@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +18,8 @@ import {
   todayJst,
   type WorkCategory,
 } from "../workUtils";
+import { fetchAllPages } from "./fetchAllPages";
+import { WorkLogPrintView } from "./WorkLogPrintView";
 
 type GroupBy = "staff" | "area";
 
@@ -27,18 +31,23 @@ export const WorkLogs = () => {
   const [to, setTo] = useState(todayJst);
   const [groupBy, setGroupBy] = useState<GroupBy>("staff");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
 
   const queryKey = ["work-logs", from, to];
   const { data: logs, isLoading } = useQuery({
     queryKey,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("work_logs")
-        .select("*, staff:profiles!work_logs_staff_id_fkey(username), area:work_areas(name), work_log_photos(storage_path)")
-        .gte("work_date", from)
-        .lte("work_date", to)
-        .order("worked_at", { ascending: false });
-      if (error) throw error;
+      // 長い期間でも途中で切れないように、全件を取りきる
+      const data = await fetchAllPages((rangeFrom, rangeTo) =>
+        supabase
+          .from("work_logs")
+          .select("*, staff:profiles!work_logs_staff_id_fkey(username), area:work_areas(name), work_log_photos(storage_path)")
+          .gte("work_date", from)
+          .lte("work_date", to)
+          .order("worked_at", { ascending: false })
+          .order("id")
+          .range(rangeFrom, rangeTo),
+      );
 
       // 写真は非公開バケットなので、表示用に期限付き URL を発行する
       const paths = data.flatMap((log) => log.work_log_photos.map((p) => p.storage_path));
@@ -109,6 +118,10 @@ export const WorkLogs = () => {
             作業場別
           </ToggleGroupItem>
         </ToggleGroup>
+        <Button variant="outline" className="gap-1" onClick={() => setPrinting(true)} disabled={from > to}>
+          <Printer className="h-4 w-4" />
+          清掃記録を印刷・PDF保存
+        </Button>
       </div>
 
       {isLoading ? (
@@ -173,6 +186,8 @@ export const WorkLogs = () => {
           </Card>
         ))
       )}
+
+      {printing && <WorkLogPrintView from={from} to={to} onClose={() => setPrinting(false)} />}
 
       <Dialog open={!!photoUrl} onOpenChange={(open) => !open && setPhotoUrl(null)}>
         <DialogContent className="max-w-3xl p-2">{photoUrl && <img src={photoUrl} alt="" className="w-full rounded" />}</DialogContent>
