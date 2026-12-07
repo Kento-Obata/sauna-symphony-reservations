@@ -4,6 +4,7 @@ import {
   formatSheetDate,
   formatSheetMonth,
   formatSlashDate,
+  monthFontSizePt,
   type CleaningSheets,
   type SheetColumn,
 } from "./cleaningSheet";
@@ -125,7 +126,8 @@ export const CleaningRecordPages = ({ format, sheets, logs, from, to }: Cleaning
                 ))}
               </tr>
             </thead>
-            <tbody>
+            {/* 名前が縦に並ぶ行の多い月は、1枚に収まるように本文の文字を少し小さくする */}
+            <tbody style={{ fontSize: `${monthFontSizePt(month, sheets.columns)}pt` }}>
               {month.rows.map((row) => (
                 <tr key={row.date}>
                   <td>{formatSheetDate(row.date)}</td>

@@ -129,3 +129,36 @@ export const buildCleaningSheets = (logs: SheetLog[], items: SheetItem[], from: 
 
   return { columns, months };
 };
+
+// 月ごとの表(A4横)を1枚に収めるための寸法(mm)。印刷の見た目(cleaningPrintCss)と合わせてある
+const PAGE_HEIGHT_MM = 194; // 210 - 余白 8 × 2
+const TITLE_BLOCK_MM = 9; // 題名と表までの間
+const AREA_HEADER_MM = 4; // 作業場の見出し行
+const ITEM_HEADER_CHAR_MM = 2.47; // 縦書きの項目名の1文字(7pt)
+const ITEM_HEADER_PADDING_MM = 2;
+const ROW_PADDING_MM = 0.75; // 1行ごとの上下の余白と罫線
+const LINE_MM_PER_PT = 0.4234; // 文字 1pt あたりの1行の高さ(行間 1.2)
+const SAFETY_MM = 1.5;
+
+export const SHEET_FONT_MAX_PT = 7.5;
+export const SHEET_FONT_MIN_PT = 6;
+
+/**
+ * 月ごとの表の本文の文字の大きさ(pt)。ふだんは 7.5pt。同じ日に複数人の名前が縦に並ぶ行が多くて
+ * 1枚に収まらない月だけ、収まる大きさまで 0.25pt きざみで小さくする(読める下限の 6pt まで。
+ * それでも収まらなければ2枚目に続く)
+ */
+export const monthFontSizePt = (month: MonthSheet, columns: SheetColumn[]): number => {
+  const longestName = Math.max(0, ...columns.map((column) => column.name.length));
+  const bodyHeight =
+    PAGE_HEIGHT_MM -
+    TITLE_BLOCK_MM -
+    AREA_HEADER_MM -
+    (longestName * ITEM_HEADER_CHAR_MM + ITEM_HEADER_PADDING_MM) -
+    SAFETY_MM;
+  // 1行の高さは、その行でいちばん名前の多いマスで決まる(空の行も日付で1行ぶん)
+  const lines = month.rows.reduce((sum, row) => sum + Math.max(1, ...row.cells.map((cell) => cell.length)), 0);
+  if (lines === 0) return SHEET_FONT_MAX_PT;
+  const fit = (bodyHeight - month.rows.length * ROW_PADDING_MM) / (lines * LINE_MM_PER_PT);
+  return Math.min(SHEET_FONT_MAX_PT, Math.max(SHEET_FONT_MIN_PT, Math.floor(fit * 4) / 4));
+};
