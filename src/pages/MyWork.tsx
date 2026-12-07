@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Camera, Check, Plus } from "lucide-react";
+import { AlertTriangle, Camera, Check, ListChecks, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { ScoreCard } from "@/components/work/staff/ScoreCard";
 import { RecordDialog } from "@/components/work/staff/RecordDialog";
 import { TaskCreateDialog } from "@/components/work/staff/TaskCreateDialog";
 import { DoneItemDialog } from "@/components/work/staff/DoneItemDialog";
+import { BatchRecordDialog, type BatchRecordResult } from "@/components/work/staff/BatchRecordDialog";
+import { dailyBatchEntries, type BatchRecordEntry } from "@/components/work/staff/batchRecord";
 import type {
   RecordTarget,
   StaffWorkArea,
@@ -35,6 +37,8 @@ const MyWork = () => {
   const [recordTarget, setRecordTarget] = useState<RecordTarget | null>(null);
   const [taskArea, setTaskArea] = useState<StaffWorkArea | null>(null);
   const [doneItem, setDoneItem] = useState<StaffWorkItem | null>(null);
+  // 開いたときの候補を持っておく（開いている間に一覧が更新されても、選んでいる内容を変えない）
+  const [batchEntries, setBatchEntries] = useState<BatchRecordEntry[] | null>(null);
 
   const queryKey = ["my-work", token];
   const { data, isLoading, error } = useQuery({
@@ -54,6 +58,22 @@ const MyWork = () => {
     setRecordTarget(null);
     if (points !== null) {
       toast.success(points > 0 ? `+${points}pt 獲得！おつかれさまです` : "記録しました");
+    }
+    refresh();
+  };
+
+  const handleBatchRecorded = ({ recorded, points, failed }: BatchRecordResult) => {
+    setBatchEntries(null);
+    if (failed > 0) {
+      toast.error(
+        recorded > 0
+          ? `${recorded}件を記録しましたが、残り${failed}件は記録できませんでした。もう一度お試しください`
+          : "記録できませんでした。電波の良いところでもう一度お試しください",
+      );
+    } else if (recorded > 0) {
+      toast.success(
+        points > 0 ? `${recorded}件を記録 +${points}pt 獲得！おつかれさまです` : `${recorded}件を記録しました`,
+      );
     }
     refresh();
   };
@@ -83,6 +103,7 @@ const MyWork = () => {
   }
 
   const area = data.areas.find((a) => a.id === selectedAreaId) ?? data.areas[0];
+  const dailyEntries = dailyBatchEntries(data.areas);
 
   return (
     <div className="mx-auto min-h-screen max-w-lg bg-zinc-50 px-4 pb-20 pt-6 text-zinc-900">
@@ -96,6 +117,23 @@ const MyWork = () => {
         </Link>
       </div>
       <ScoreCard score={data.score} />
+
+      {/* 毎日の作業のうち、今日まだ記録していないものをまとめて記録する */}
+      {dailyEntries.length > 0 && (
+        <button
+          onClick={() => setBatchEntries(dailyEntries)}
+          className="mt-4 flex w-full items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-left active:bg-sky-100"
+        >
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white">
+            <ListChecks className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">毎日の作業をまとめて記録</p>
+            <p className="truncate text-xs text-zinc-500">{dailyEntries.map((e) => e.item.name).join("・")}</p>
+          </div>
+          <span className="shrink-0 text-sm font-semibold text-sky-600">{dailyEntries.length}件</span>
+        </button>
+      )}
 
       {/* 作業場の切り替え */}
       <nav className="-mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -255,6 +293,12 @@ const MyWork = () => {
         onRecorded={handleRecorded}
       />
       <DoneItemDialog item={doneItem} onClose={() => setDoneItem(null)} onUndo={handleUndo} />
+      <BatchRecordDialog
+        token={token}
+        entries={batchEntries}
+        onClose={() => setBatchEntries(null)}
+        onRecorded={handleBatchRecorded}
+      />
       <TaskCreateDialog
         token={token}
         area={taskArea}
