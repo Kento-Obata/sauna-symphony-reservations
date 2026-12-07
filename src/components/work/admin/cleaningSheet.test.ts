@@ -6,6 +6,8 @@ import {
   formatSheetDate,
   formatSheetMonth,
   formatSlashDate,
+  monthFontSizePt,
+  type SheetColumn,
   type SheetItem,
   type SheetLog,
 } from "./cleaningSheet";
@@ -144,5 +146,37 @@ describe("buildCleaningSheets", () => {
     const sheets = buildCleaningSheets([log({ work_date: "2026-12-05" })], items, "2026-11-30", "2026-11-30");
     expect(sheets.months[0].rows[0].cells).toEqual([[]]);
     expect(buildCleaningSheets([], items, "2026-11-30", "2026-11-30").columns).toEqual([]);
+  });
+});
+
+describe("monthFontSizePt", () => {
+  // いちばん長い項目名が 12 文字のとき、本文に使える高さはおよそ 148mm
+  const columns: SheetColumn[] = [{ item_id: "x", name: "あ".repeat(12), area_name: "作業場" }];
+  const month = (lineCounts: number[]) => ({
+    month: "2026-01",
+    rows: lineCounts.map((count, index) => ({
+      date: `2026-01-${String(index + 1).padStart(2, "0")}`,
+      cells: [Array.from({ length: count }, (_, i) => `担当${i}`)],
+    })),
+  });
+
+  it("1日1人の月は、いちばん大きい文字のまま", () => {
+    expect(monthFontSizePt(month(Array(31).fill(1)), columns)).toBe(7.5);
+    expect(monthFontSizePt(month(Array(31).fill(0)), columns)).toBe(7.5);
+  });
+
+  it("名前が縦に並ぶ行が増えると、収まる大きさまで小さくする", () => {
+    // 31行のうち9行が2人: 40行ぶん
+    expect(monthFontSizePt(month([...Array(22).fill(1), ...Array(9).fill(2)]), columns)).toBe(7.25);
+    // 45行ぶん
+    expect(monthFontSizePt(month([...Array(21).fill(1), ...Array(9).fill(2), 6]), columns)).toBe(6.5);
+  });
+
+  it("どれだけ多くても読める下限より小さくしない", () => {
+    expect(monthFontSizePt(month(Array(31).fill(5)), columns)).toBe(6);
+  });
+
+  it("行のない月は、いちばん大きい文字", () => {
+    expect(monthFontSizePt(month([]), columns)).toBe(7.5);
   });
 });
