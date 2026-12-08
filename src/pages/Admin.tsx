@@ -23,6 +23,7 @@ import { EventTabBoard } from "@/components/eventTabs/EventTabBoard";
 import { WorkManagement } from "@/components/work/admin/WorkManagement";
 import { HerbManagement } from "@/components/admin/herbs/HerbManagement";
 import { AgentAccessManager } from "@/components/admin/agent/AgentAccessManager";
+import { HygieneManual } from "@/components/admin/manual/HygieneManual";
 import { useAdminReservations } from "@/hooks/useAdminReservations";
 import { ADMIN_SEARCH_LIMIT, useAdminReservationSearch } from "@/hooks/useAdminReservationSearch";
 
@@ -156,7 +157,7 @@ const Admin = () => {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid h-auto w-full grid-cols-4 md:grid-cols-8">
+        <TabsList className="grid h-auto w-full grid-cols-5 md:grid-cols-9">
           <TabsTrigger value="reservations">予約管理</TabsTrigger>
           <TabsTrigger value="herbs">ハーブ</TabsTrigger>
           <TabsTrigger value="customers">顧客管理</TabsTrigger>
@@ -164,6 +165,7 @@ const Admin = () => {
           <TabsTrigger value="availability">空き状況</TabsTrigger>
           <TabsTrigger value="closures">休業管理</TabsTrigger>
           <TabsTrigger value="work">作業管理</TabsTrigger>
+          <TabsTrigger value="manual">手引書</TabsTrigger>
           <TabsTrigger value="settings">設定</TabsTrigger>
         </TabsList>
 
@@ -238,6 +240,10 @@ const Admin = () => {
 
         <TabsContent value="work" className="space-y-6">
           <WorkManagement />
+        </TabsContent>
+
+        <TabsContent value="manual" className="space-y-6">
+          <HygieneManual />
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-6">
