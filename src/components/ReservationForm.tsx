@@ -16,9 +16,19 @@ import { useHerbCatalog } from "@/hooks/useHerbCatalog";
 import { describeHerbInput, isHerbInputComplete } from "@/utils/herbs";
 import { calculateOptionTotalPrice, getPrepayDiscount, getPricePerPersonRegular } from "@/utils/priceCalculations";
 import { SLOT_LABELS } from "@/utils/timeSlotRules";
+import {
+  asksGuestBreakdown,
+  formatGenderSplit,
+  formatSwimsuits,
+  isGenderChosen,
+  isSwimsuitChosen,
+  resolveGuestBreakdown,
+} from "@/utils/guestBreakdown";
 import { BookingCalendar } from "./site/booking/BookingCalendar";
 import { SlotPicker, getSlotTimes } from "./site/booking/SlotPicker";
 import { GuestPicker } from "./site/booking/GuestPicker";
+import { GenderSplitPicker } from "./site/booking/GenderSplitPicker";
+import { SwimsuitPicker } from "./site/booking/SwimsuitPicker";
 import { OptionPicker } from "./site/booking/OptionPicker";
 import { PaymentPicker } from "./site/booking/PaymentPicker";
 import { HerbPicker } from "./site/booking/HerbPicker";
@@ -45,6 +55,8 @@ const ReservationForm = () => {
     setPhone,
     people,
     setPeople,
+    guestBreakdown,
+    setGuestBreakdown,
     paymentMethod,
     setPaymentMethod,
     selectedOptions,
@@ -107,6 +119,11 @@ const ReservationForm = () => {
   }, [date, reservations]);
 
   const guestCount = parseInt(people) || 0;
+  // 利用日が 2027-02-01 以降の予約では、男女の人数と水着レンタル(無料)の枚数も聞く
+  const asksBreakdown = !!date && isValid(date) && asksGuestBreakdown(format(date, "yyyy-MM-dd"));
+  const genderChosen = isGenderChosen(guestCount, guestBreakdown);
+  const swimsuitChosen = isSwimsuitChosen(guestCount, guestBreakdown);
+  const breakdown = asksBreakdown ? resolveGuestBreakdown(guestCount, guestBreakdown) : null;
   // DB に該当人数の設定が無い場合は、確認ダイアログ(getTotalPrice)と同じ既定料金に揃える
   const perPerson = guestCount
     ? prices?.find((p) => p.guest_count === guestCount)?.price_per_person ?? (prices ? getPricePerPersonRegular(guestCount) : undefined)
@@ -139,6 +156,8 @@ const ReservationForm = () => {
     !date && { id: "step-date", label: "日付" },
     !timeSlot && { id: "step-time", label: "時間帯" },
     !people && { id: "step-guests", label: "人数" },
+    asksBreakdown && !genderChosen && { id: "step-guests", label: "男女の人数" },
+    asksBreakdown && !swimsuitChosen && { id: "step-swimsuit", label: "水着レンタル" },
     // 画面の並び順（人数 → オプション → ハーブ → お客様情報）に合わせる
     !herbComplete && { id: "step-herb", label: "ハーブ" },
     !name.trim() && { id: "step-contact", label: "お名前" },
@@ -159,6 +178,10 @@ const ReservationForm = () => {
           ? "メールアドレスの形式をご確認ください"
           : first.label === "ハーブ"
           ? "ハーブのブレンドを1段目・2段目とも選んでください"
+          : first.label === "男女の人数"
+          ? "男性・女性の人数を選んでください"
+          : first.label === "水着レンタル"
+          ? "水着レンタルの枚数を選んでください（ご持参の場合は0枚）"
           : `${first.label}を入力してください`
       );
       return;
@@ -179,7 +202,12 @@ const ReservationForm = () => {
       value: slotTimes ? `${slotTimes.start} – ${slotTimes.end}` : undefined,
       sub: timeSlot ? SLOT_LABELS[timeSlot as TimeSlot] : undefined,
     },
-    { label: "人数", value: guestCount ? `${guestCount}名様` : undefined },
+    {
+      label: "人数",
+      value: guestCount ? `${guestCount}名様` : undefined,
+      sub: asksBreakdown && genderChosen ? formatGenderSplit({ male_count: guestBreakdown.male!, female_count: guestCount - guestBreakdown.male! }) : undefined,
+    },
+    ...(asksBreakdown ? [{ label: "水着", value: breakdown ? formatSwimsuits(breakdown) : undefined }] : []),
     ...(options && options.length > 0 ? [{ label: "オプション", value: optionNames || "なし" }] : []),
     { label: "ハーブ蒸し", value: describeHerbInput(herb, herbCatalog) },
     { label: "お支払い", value: paymentMethod === "square_online" ? "オンライン事前決済" : "現地払い" },
@@ -196,6 +224,7 @@ const ReservationForm = () => {
           phone,
           water_temperature: 15,
           options: selectedOptions,
+          breakdown,
         }
       : null;
 
@@ -263,9 +292,40 @@ const ReservationForm = () => {
           <p className="mt-3 text-xs text-u-ink/65">受付は開始時刻の10分前から<br />各回のあいだに清掃・入替のお時間をいただきます</p>
         </Step>
 
-        <Step id="step-guests" index={idx()} title="人数" done={!!people}>
+        <Step id="step-guests" index={idx()} title="人数" done={!!people && (!asksBreakdown || genderChosen)}>
           <GuestPicker value={people} onChange={setPeople} prices={prices} />
+          {asksBreakdown && guestCount > 0 && (
+            <div className="mt-7" style={{ animation: "u-fade-up .5s var(--u-ease) both" }}>
+              <p className="mb-2.5 text-sm tracking-[0.1em]">男性・女性の人数</p>
+              <GenderSplitPicker
+                total={guestCount}
+                value={guestBreakdown.male}
+                onChange={(male) => setGuestBreakdown({ male, swimsuitMale: null, swimsuitFemale: null })}
+              />
+            </div>
+          )}
         </Step>
+
+        {asksBreakdown && (
+          <Step id="step-swimsuit" index={idx()} title="水着レンタル" done={swimsuitChosen} hint="無料">
+            {genderChosen ? (
+              <>
+                <SwimsuitPicker
+                  male={guestBreakdown.male!}
+                  female={guestCount - guestBreakdown.male!}
+                  swimsuitMale={guestBreakdown.swimsuitMale}
+                  swimsuitFemale={guestBreakdown.swimsuitFemale}
+                  onChange={(next) => setGuestBreakdown({ ...guestBreakdown, ...next })}
+                />
+                <p className="mt-3 text-xs text-u-ink/65">水着をご持参の方のぶんは、0枚をお選びください</p>
+              </>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-u-ink/20 px-5 py-6 text-center text-sm text-u-ink/65">
+                人数（男性・女性）を選ぶと、水着の枚数を選べます
+              </div>
+            )}
+          </Step>
+        )}
 
         {hasOptions && (
           <Step id="step-options" index={idx()} title="オプション" optional done={selectedOptions.length > 0}>

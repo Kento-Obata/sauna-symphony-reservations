@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { HerbSelectionView } from "./HerbSelectionView";
 import { describeSavedHerbChoice } from "@/utils/herbs";
 import { formatReservationTime } from "@/utils/reservationTime";
+import { breakdownFromRow, formatGenderSplit, formatSwimsuits, swimsuitTotal } from "@/utils/guestBreakdown";
 
 interface ReservationInfoProps {
   reservation: Reservation;
@@ -86,10 +87,23 @@ export const ReservationInfo = ({ reservation }: ReservationInfoProps) => {
   const isInactive = reservation.status === "cancelled" || reservation.status === "expired";
   const isPending = reservation.status === "pending" || reservation.status === "pending_payment";
 
+  // 男女の人数と水着レンタル(未回答の予約では出さない)
+  const breakdown = breakdownFromRow(reservation);
   const rows: { label: string; value: React.ReactNode }[] = [
     { label: "予約コード", value: <span className="u-num text-base tracking-[0.08em]">{reservation.reservation_code}</span> },
     { label: "お名前", value: reservation.guest_name },
-    { label: "人数", value: `${reservation.guest_count}名様` },
+    {
+      label: "人数",
+      value: breakdown
+        ? `${reservation.guest_count}名様（${formatGenderSplit(breakdown)}）`
+        : `${reservation.guest_count}名様`,
+    },
+    ...(breakdown
+      ? [{
+          label: "水着レンタル",
+          value: swimsuitTotal(breakdown) > 0 ? `${formatSwimsuits(breakdown)}（無料）` : formatSwimsuits(breakdown),
+        }]
+      : []),
     { label: "電話番号", value: reservation.phone },
     ...(reservation.email ? [{ label: "メール", value: <span className="break-all">{reservation.email}</span> }] : []),
     ...(describeSavedHerbChoice(reservation.herb_choice, reservation.herb_selection)

@@ -7,6 +7,7 @@ import { parseShiftCommand, SHIFT_HELP_TEXT } from "../_shared/shift-bot.ts";
 import { executeShiftCommand, type LineStaff, resolveLineStaff } from "../_shared/shift-service.ts";
 import { handleLineAiMessage, type LineAiMessage } from "../_shared/agent/line-agent.ts";
 import { mentionsBot, stripBotMention } from "../_shared/line-mention.ts";
+import { formatBreakdownStaffLine } from "../_shared/guest-breakdown.ts";
 
 // スタッフ用 LINE bot の webhook。
 //  - 予約照会（日付 / 予約コード / 電話番号）
@@ -165,6 +166,10 @@ type Reservation = {
   admin_memo: string | null;
   start_time: string | null;
   end_time: string | null;
+  male_count: number | null;
+  female_count: number | null;
+  swimsuit_male_count: number | null;
+  swimsuit_female_count: number | null;
 };
 
 // 予約行に保存された実時刻（作成時に DB トリガーが確定）をそのまま表示する。
@@ -186,6 +191,8 @@ function formatReservationDetail(r: Reservation): string {
     `🔖 R-${r.reservation_code}`,
     `📅 ${formatYmdWithWeekday(r.date)} ${formatSlotTime(r)}`,
     `👤 ${r.guest_name} 様 / ${r.guest_count}名`,
+    // 男女の人数と水着レンタルの枚数(未回答の予約は出さない)
+    ...(formatBreakdownStaffLine(r) ? [`👥 ${formatBreakdownStaffLine(r)}`] : []),
     `📞 ${r.phone ?? "-"}`,
     `✉ ${r.email ?? "-"}`,
     `💧 水温 ${r.water_temperature ?? "-"}℃`,
@@ -265,7 +272,8 @@ async function handleReservationCommand(
     const rows = await sql<Reservation[]>`
       select r.date::text, r.time_slot::text, r.guest_name, r.guest_count, r.phone, r.email,
              r.water_temperature, r.status, r.total_price, r.reservation_code, r.admin_memo,
-             r.start_time::text, r.end_time::text
+             r.start_time::text, r.end_time::text,
+             r.male_count, r.female_count, r.swimsuit_male_count, r.swimsuit_female_count
       from public.reservations r
       where r.reservation_code = ${code}
       limit 1
@@ -282,7 +290,8 @@ async function handleReservationCommand(
     const rows = await sql<Reservation[]>`
       select r.date::text, r.time_slot::text, r.guest_name, r.guest_count, r.phone, r.email,
              r.water_temperature, r.status, r.total_price, r.reservation_code, r.admin_memo,
-             r.start_time::text, r.end_time::text
+             r.start_time::text, r.end_time::text,
+             r.male_count, r.female_count, r.swimsuit_male_count, r.swimsuit_female_count
       from public.reservations r
       where r.date = ${date}
         and r.status in ('confirmed', 'pending', 'pending_payment')
@@ -317,7 +326,8 @@ async function handleReservationCommand(
     const history = await sql<Reservation[]>`
       select r.date::text, r.time_slot::text, r.guest_name, r.guest_count, r.phone, r.email,
              r.water_temperature, r.status, r.total_price, r.reservation_code, r.admin_memo,
-             r.start_time::text, r.end_time::text
+             r.start_time::text, r.end_time::text,
+             r.male_count, r.female_count, r.swimsuit_male_count, r.swimsuit_female_count
       from public.reservations r
       where r.phone = ${phone}
       order by r.date desc, r.time_slot desc

@@ -5,6 +5,7 @@ import { sendSMS } from "../_shared/twilio.ts";
 import { sendLineGroupMessage } from "../_shared/line.ts";
 import { buildSimpleEmailHtml, sendAppEmail } from "../_shared/lovable-email.ts";
 import { formatHerbEmailBlock, formatHerbStaffLine } from "../_shared/herb.ts";
+import { formatBreakdownEmailLines, formatBreakdownStaffLine } from "../_shared/guest-breakdown.ts";
 
 // DB アクセスは直接 Postgres(POSTGRES_URL)を使う。本番では自動注入の
 // SUPABASE_SERVICE_ROLE_KEY(legacy キー)が PostgREST に拒否され、
@@ -86,9 +87,13 @@ const handler = async (req: Request): Promise<Response> => {
     let tokenQuery = "";
     let herbEmailBlock: string | null = null;
     let herbStaffLine: string | null = null;
+    // 男女の人数・水着レンタルも同じ行から読む(未回答の予約では何も足さない)
+    let breakdownEmailLines: string[] = [];
+    let breakdownStaffLine: string | null = null;
     try {
       const tokenRows = await sql`
-        select access_token, herb_choice, herb_selection
+        select access_token, herb_choice, herb_selection,
+               male_count, female_count, swimsuit_male_count, swimsuit_female_count
         from public.reservations
         where reservation_code = ${reservation.reservationCode}
         limit 1
@@ -96,6 +101,8 @@ const handler = async (req: Request): Promise<Response> => {
       if (tokenRows[0]?.access_token) tokenQuery = `?t=${tokenRows[0].access_token}`;
       herbEmailBlock = formatHerbEmailBlock(tokenRows[0]?.herb_choice, tokenRows[0]?.herb_selection);
       herbStaffLine = formatHerbStaffLine(tokenRows[0]?.herb_choice, tokenRows[0]?.herb_selection);
+      breakdownEmailLines = formatBreakdownEmailLines(tokenRows[0]);
+      breakdownStaffLine = formatBreakdownStaffLine(tokenRows[0]);
     } catch (error) {
       console.error("access_token lookup error:", error);
     }
@@ -137,10 +144,14 @@ ${reservationDetailUrl}
 `;
 
     // オーナーへの通知メッセージを作成
-    // ハーブ蒸しの内容はメールだけに載せる(SMS は通数が増えるため載せない)
-    const emailContent = herbEmailBlock
-      ? messageContent.replace("\n【受付時間】", `\n${herbEmailBlock}\n\n【受付時間】`)
+    // ハーブ蒸しの内容と、男女の人数・水着レンタルはメールだけに載せる(SMS は通数が増えるため載せない)
+    const guestLine = `人数: ${reservation.guestCount}名様\n`;
+    const emailBase = breakdownEmailLines.length > 0
+      ? messageContent.replace(guestLine, `${guestLine}${breakdownEmailLines.join("\n")}\n`)
       : messageContent;
+    const emailContent = herbEmailBlock
+      ? emailBase.replace("\n【受付時間】", `\n${herbEmailBlock}\n\n【受付時間】`)
+      : emailBase;
 
     const ownerMessageContent = `
 【新規予約確定のお知らせ】
@@ -220,9 +231,9 @@ ${reservationDetailUrl}
 
     // LINEグループへの通知を送信
     try {
-      // スタッフ LINE にはハーブ蒸しの内容も載せる(オーナー SMS には載せない)
+      // スタッフ LINE にはハーブ蒸しの内容と、男女の人数・水着レンタルも載せる(オーナー SMS には載せない)
       await sendLineGroupMessage(
-        herbStaffLine ? `${ownerMessageContent.trim()}\n${herbStaffLine}` : ownerMessageContent.trim()
+        [ownerMessageContent.trim(), breakdownStaffLine, herbStaffLine].filter(Boolean).join("\n")
       );
       console.log("LINE group notification sent successfully");
       notifications.push("line_group");

@@ -3,7 +3,7 @@ import { Check, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatEventTimeRange } from "@/utils/eventFormat";
-import { EventTabGuest, EventTabItem, formatYen, tabTotal, useEventTabBoard } from "./eventTabs";
+import { EventTabGuest, EventTabItem, formatYen, tabTotal, useEventTabBoard, guestBreakdownLabel } from "./eventTabs";
 import { GuestTabDialog } from "./GuestTabDialog";
 import { WalkinDialog } from "./WalkinDialog";
 
@@ -192,6 +192,9 @@ export const EventTabBoard = ({ token }: EventTabBoardProps) => {
                       : "枠指定なし"}
                     {guest.lines.length > 0 ? ` / ${lineSummary(guest, data.items)}` : ""}
                   </p>
+                  {guestBreakdownLabel(guest) && (
+                    <p className="truncate text-xs text-muted-foreground">{guestBreakdownLabel(guest)}</p>
+                  )}
                 </div>
                 <div className="shrink-0 text-right">
                   {settled ? (

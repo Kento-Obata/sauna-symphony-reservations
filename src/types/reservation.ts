@@ -1,4 +1,5 @@
 import type { Option } from "./option";
+import type { GuestBreakdown } from "@/utils/guestBreakdown";
 
 export type TimeSlot = "morning" | "afternoon" | "evening" | "night";
 
@@ -39,6 +40,11 @@ export interface Reservation {
   herb_selection?: unknown;
   herb_updated_at?: string | null;
   herb_updated_by?: string | null;
+  // 男女の人数と水着レンタルの枚数(null = 未回答。利用日が 2027-02-01 以降の予約で聞く)
+  male_count?: number | null;
+  female_count?: number | null;
+  swimsuit_male_count?: number | null;
+  swimsuit_female_count?: number | null;
   // get-reservation-by-code のみが返す(管理画面の一覧には含まれない)
   options?: ReservationOptionLine[];
 }
@@ -55,6 +61,8 @@ export interface ReservationFormData {
     option_id: string;
     quantity: number;
   }[];
+  /** 男女の人数と水着レンタルの枚数(聞かない利用日の予約では null) */
+  breakdown?: GuestBreakdown | null;
 }
 
 export interface ShopClosure {

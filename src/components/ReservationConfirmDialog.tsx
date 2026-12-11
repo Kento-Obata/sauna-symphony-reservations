@@ -9,6 +9,7 @@ import { useOptions } from "@/hooks/useOptions";
 import { Option } from "@/types/option";
 import { useDailyTimeSlots } from "@/hooks/useDailyTimeSlots";
 import { getDefaultSlotTimesForDate, SLOT_LABELS } from "@/utils/timeSlotRules";
+import { formatGenderSplit, formatSwimsuits, swimsuitTotal } from "@/utils/guestBreakdown";
 
 const getTimeSlotDisplay = (timeSlot: TimeSlot, date: string, dailyTimeSlots: any[]) => {
   const dailySlot = dailyTimeSlots?.find(dts =>
@@ -101,9 +102,21 @@ export const ReservationConfirmDialog = ({
   // オンライン事前決済は5%割引(サーバー側 create-reservation と同じ計算)
   const discount = isPrepaid ? getPrepayDiscount(totalPrice) : 0;
 
+  const breakdown = reservation.breakdown ?? null;
   const rows: { label: string; value: React.ReactNode }[] = [
     { label: "お名前", value: reservation.guest_name },
-    { label: "人数", value: `${reservation.guest_count}名様` },
+    {
+      label: "人数",
+      value: breakdown
+        ? `${reservation.guest_count}名様（${formatGenderSplit(breakdown)}）`
+        : `${reservation.guest_count}名様`,
+    },
+    ...(breakdown
+      ? [{
+          label: "水着レンタル",
+          value: swimsuitTotal(breakdown) > 0 ? `${formatSwimsuits(breakdown)}（無料）` : formatSwimsuits(breakdown),
+        }]
+      : []),
     { label: "電話番号", value: reservation.phone },
     ...(reservation.email ? [{ label: "メール", value: reservation.email }] : []),
     ...(herbSummary ? [{ label: "ハーブ蒸し", value: herbSummary }] : []),

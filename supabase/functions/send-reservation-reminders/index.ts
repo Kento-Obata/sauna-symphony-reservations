@@ -183,6 +183,8 @@ const handler = async (req: Request): Promise<Response> => {
     // 貸切プランと違い水着・タオル等が無料貸出ではないため、お持ち物案内を必ず載せる。
     const eventReservations: EventReminderRow[] = await sql`
       select r.reservation_code, r.access_token, r.guest_name, r.guest_count, r.email,
+             r.male_count, r.female_count, r.swimsuit_male_count, r.swimsuit_female_count,
+             r.swimsuit_unit_price,
              s.date::text, s.start_time::text, s.end_time::text,
              e.title as event_title, e.venue as event_venue
       from public.event_reservations r

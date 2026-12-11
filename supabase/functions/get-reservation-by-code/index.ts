@@ -74,7 +74,8 @@ const handler = async (req: Request): Promise<Response> => {
              created_at, reservation_code, status, is_confirmed, expires_at, total_price, access_token,
              payment_method, payment_status, square_order_id,
              start_time::text, end_time::text,
-             herb_choice, herb_selection
+             herb_choice, herb_selection,
+             male_count, female_count, swimsuit_male_count, swimsuit_female_count
       from public.reservations
       where reservation_code = ${reservationCode}
       limit 1
