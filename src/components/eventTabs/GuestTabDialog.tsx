@@ -10,6 +10,7 @@ import {
   EventTabItem,
   entryFeeLabel,
   formatYen,
+  guestBreakdownLabel,
   tabTotal,
   useEventTabAction,
 } from "./eventTabs";
@@ -86,6 +87,8 @@ export const GuestTabDialog = ({ token, guest, items, onClose }: GuestTabDialogP
   };
 
   const entryFee = entryFeeLabel(guest);
+  // 予約のときに聞いた男女の人数と水着の枚数(水着は確定時に下の明細へ自動で載る。当日の変更は ± で)
+  const breakdownLabel = guestBreakdownLabel(guest);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -99,6 +102,7 @@ export const GuestTabDialog = ({ token, guest, items, onClose }: GuestTabDialogP
             {guest.reservation_id ? `予約 ${guest.reservation_code ?? ""}` : "当日飛び込み"}
             {guest.start_time && guest.end_time ? ` / ${formatEventTimeRange(guest.start_time, guest.end_time)}` : ""}
           </p>
+          {breakdownLabel && <p className="text-xs text-muted-foreground">予約時の申込: {breakdownLabel}</p>}
         </DialogHeader>
 
         <ul className="divide-y rounded-lg border">

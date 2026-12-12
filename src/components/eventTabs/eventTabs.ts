@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { breakdownFromRow, formatBreakdownForStaff } from "@/utils/guestBreakdown";
 
 export interface EventTabItem {
   id: string;
@@ -23,6 +24,11 @@ export interface EventTabGuest {
   tab_id: string | null;
   guest_name: string;
   guest_count: number | null;
+  /** 予約時に聞いた男女の人数と水着レンタルの枚数(未回答・飛び込みは null) */
+  male_count?: number | null;
+  female_count?: number | null;
+  swimsuit_male_count?: number | null;
+  swimsuit_female_count?: number | null;
   reservation_code: string | null;
   payment_status: "unpaid" | "paid" | "refunded" | null;
   payment_method: string | null;
@@ -57,6 +63,12 @@ export const tabTotal = (lines: EventTabLine[]) =>
   lines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
 
 export const formatYen = (amount: number) => `¥${amount.toLocaleString()}`;
+
+/** 予約時の申込内容「男性2名・女性1名 / 水着 男性用2枚」。未回答・飛び込みは null */
+export const guestBreakdownLabel = (guest: EventTabGuest): string | null => {
+  const breakdown = breakdownFromRow(guest);
+  return breakdown ? formatBreakdownForStaff(breakdown) : null;
+};
 
 /** 入場料の支払い状況（予約のお客さんのみ）。会計のときに入場料も受け取るかの判断に使う */
 export const entryFeeLabel = (guest: EventTabGuest) => {

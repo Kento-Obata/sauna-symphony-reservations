@@ -7,6 +7,7 @@ import { adminCancelReservation, loadAdminCancelTarget } from "../../admin-reser
 import { addJstDays, formatMdWithWeekday } from "../../date-jst.ts";
 import { sendEmail } from "../../email.ts";
 import { formatHerbStaffLine } from "../../herb.ts";
+import { formatBreakdownStaffLine } from "../../guest-breakdown.ts";
 import { toE164 } from "../../phone.ts";
 import { acquireSlotLock } from "../../reservation-payment.ts";
 import { formatReservationTime } from "../../reservation-time.ts";
@@ -51,6 +52,11 @@ interface ReservationListRow {
   herb_choice: string | null;
   herb_selection: unknown;
   admin_memo: string | null;
+  // 男女の人数と水着レンタルの枚数(詳細・変更でだけ読む。未回答は null)
+  male_count?: number | null;
+  female_count?: number | null;
+  swimsuit_male_count?: number | null;
+  swimsuit_female_count?: number | null;
 }
 
 const listReservations: AgentTool<{ date_from?: string; date_to?: string; query?: string; include_cancelled?: boolean }> = {
@@ -146,7 +152,8 @@ const getReservation: AgentTool<{ reservation_code: string }> = {
       const rows: (ReservationListRow & { id: string; created_at: string })[] = await tx`
         select id::text, reservation_code, date::text, start_time::text, end_time::text, time_slot::text,
                guest_name, guest_count, phone, email, status, total_price, payment_method, payment_status,
-               herb_choice, herb_selection, admin_memo, created_at
+               herb_choice, herb_selection, admin_memo, created_at,
+               male_count, female_count, swimsuit_male_count, swimsuit_female_count
         from public.reservations
         where reservation_code = ${reservation_code.toUpperCase()}
         limit 1
@@ -165,6 +172,7 @@ const getReservation: AgentTool<{ reservation_code: string }> = {
       text: [
         `${r.reservation_code} ${formatMdWithWeekday(r.date)} ${formatReservationTime(r)}（${SLOT_LABELS[r.time_slot as TimeSlot] ?? r.time_slot}）`,
         `${r.guest_name}様 ${r.guest_count}名 / ${STATUS_LABELS[r.status] ?? r.status}`,
+        formatBreakdownStaffLine(r) ?? "",
         `電話 ${r.phone}${r.email ? ` / メール ${r.email}` : ""}`,
         `料金 ${yen(r.total_price)}（${PAYMENT_LABELS[r.payment_method] ?? r.payment_method}・${r.payment_status === "paid" ? "支払済" : r.payment_status === "refunded" ? "返金済" : "未払い"}）`,
         `オプション ${optionText || "なし"}`,
@@ -399,7 +407,8 @@ interface UpdatePlan {
 const planUpdate = async (tx: Sql, ctx: AgentContext, input: UpdateInput): Promise<UpdatePlan> => {
   const rows = await tx`
     select id::text, reservation_code, date::text, start_time::text, end_time::text, time_slot::text, guest_name, guest_count,
-           phone, email, status, total_price, payment_method, payment_status, herb_choice, herb_selection, admin_memo
+           phone, email, status, total_price, payment_method, payment_status, herb_choice, herb_selection, admin_memo,
+           male_count, female_count
     from public.reservations where reservation_code = ${input.reservation_code.toUpperCase()} limit 1
   `;
   const current = rows[0];
@@ -438,6 +447,10 @@ const planUpdate = async (tx: Sql, ctx: AgentContext, input: UpdateInput): Promi
     set.guest_count = input.guest_count;
     set.total_price = price.total;
     changes.push(`人数: ${current.guest_count}名 → ${input.guest_count}名（料金 ${yen(current.total_price)} → ${yen(price.total)}）`);
+    // 人数が変わると、DB 側で男女の内訳と水着の枚数が未回答に戻る(古い内訳を残さない)
+    if (current.male_count != null) {
+      changes.push("男女の内訳・水着レンタル: 未回答に戻ります（管理画面の予約詳細で入れ直してください）");
+    }
   }
 
   const text = (key: "guest_name" | "email", label: string, value?: string) => {

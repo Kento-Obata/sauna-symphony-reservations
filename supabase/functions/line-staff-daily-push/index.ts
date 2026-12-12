@@ -6,6 +6,7 @@ import { pushLineMessage } from "../_shared/line.ts";
 import { listShifts } from "../_shared/shift-service.ts";
 import { formatDailyShiftBlock } from "../_shared/shift-bot.ts";
 import { formatHerbStaffLine } from "../_shared/herb.ts";
+import { formatBreakdownStaffLine } from "../_shared/guest-breakdown.ts";
 
 // pg_cron から毎朝 08:00 JST (cron: 0 23 * * * UTC) に呼ばれる前提。
 // LINE webhook ではないので署名検証ではなく CRON_SHARED_SECRET による Bearer 認証を行う。
@@ -41,6 +42,10 @@ type Reservation = {
   end_time: string | null;
   herb_choice: string | null;
   herb_selection: unknown;
+  male_count: number | null;
+  female_count: number | null;
+  swimsuit_male_count: number | null;
+  swimsuit_female_count: number | null;
 };
 
 // 予約行に保存された実時刻（作成時に DB トリガーが確定）をそのまま表示する。
@@ -50,8 +55,11 @@ const formatSlotTime = (r: Reservation): string => formatReservationTime(r) || r
 function formatReservationLine(r: Reservation): string {
   // ハーブ蒸しの仕込み内容(06・07 は ⚠仕込み、当日の組は受付で相談)。機能導入前の予約は出さない
   const herb = formatHerbStaffLine(r.herb_choice, r.herb_selection);
+  // 男女の人数と水着レンタルの枚数(用意する水着の目安)。未回答の予約は出さない
+  const breakdown = formatBreakdownStaffLine(r);
   return [
     `🕐 ${formatSlotTime(r)}｜${r.guest_name} 様 ${r.guest_count}名`,
+    ...(breakdown ? [`  👥 ${breakdown}`] : []),
     `  📞 ${r.phone ?? "-"}`,
     `  💧 ${r.water_temperature ?? "-"}℃ ¥${(r.total_price ?? 0).toLocaleString()}`,
     ...(herb ? [`  ${herb}`] : []),
@@ -122,7 +130,8 @@ const handler = async (req: Request): Promise<Response> => {
       select r.date::text, r.time_slot::text, r.guest_name, r.guest_count, r.phone,
              r.water_temperature, r.total_price, r.reservation_code,
              r.start_time::text, r.end_time::text,
-             r.herb_choice, r.herb_selection
+             r.herb_choice, r.herb_selection,
+             r.male_count, r.female_count, r.swimsuit_male_count, r.swimsuit_female_count
       from public.reservations r
       where r.date = ${today}
         and r.status in ('confirmed', 'pending', 'pending_payment')

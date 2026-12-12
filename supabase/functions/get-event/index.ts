@@ -81,8 +81,18 @@ const handler = async (req: Request): Promise<Response> => {
       order by s.date, s.start_time
     `;
 
+    // 予約時に申し込める水着レンタルの単価(当日の現地払い)。品目が無い・止めているときは null で、
+    // 画面は水着の欄を出さない。当日の会計(event_option_items)と同じ元データ
+    const swimsuitRows = await sql`
+      select price::int as price
+      from public.event_option_items
+      where code = 'swimsuit' and active
+      limit 1
+    `;
+    const swimsuitRentalPrice = swimsuitRows[0] ? Number(swimsuitRows[0].price) : null;
+
     return new Response(
-      JSON.stringify({ event, slots }),
+      JSON.stringify({ event: { ...event, swimsuit_rental_price: swimsuitRentalPrice }, slots }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
     );
   } catch (error) {

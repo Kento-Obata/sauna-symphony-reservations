@@ -7,6 +7,7 @@ import { formatJstDateLabel } from "../_shared/event-format.ts";
 import { getClientIp, isRateLimited, recordAttempt } from "../_shared/rate-limit.ts";
 import { getJstTodayYmd } from "../_shared/date-jst.ts";
 import { herbErrorMessage, isHerbChoice, normalizeHerbTiers } from "../_shared/herb.ts";
+import { parseGuestBreakdown } from "../_shared/guest-breakdown.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -39,6 +40,12 @@ interface CreateReservationRequest {
   // 旧フロントは送ってこないので、未指定は当日相談として扱う
   herbChoice?: string;
   herbTiers?: unknown;
+  // 男女の人数と水着レンタルの枚数(貸切は無料)。利用日が 2027-02-01 以降の予約で画面が送ってくる。
+  // 送られてこなければ未回答として保存する
+  maleCount?: unknown;
+  femaleCount?: unknown;
+  swimsuitMaleCount?: unknown;
+  swimsuitFemaleCount?: unknown;
 }
 
 type OptionRow = {
@@ -106,6 +113,15 @@ const handler = async (req: Request): Promise<Response> => {
         { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400 }
       );
     }
+
+    const breakdown = parseGuestBreakdown(body, guestCount);
+    if (!breakdown.ok) {
+      return new Response(
+        JSON.stringify({ error: breakdown.error }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400 }
+      );
+    }
+    const guestBreakdown = breakdown.value;
 
     console.log("Creating reservation for:", { date, timeSlot, guestName, guestCount, paymentMethod });
 
@@ -245,7 +261,11 @@ const handler = async (req: Request): Promise<Response> => {
               herb_choice,
               herb_selection,
               herb_updated_at,
-              herb_updated_by
+              herb_updated_by,
+              male_count,
+              female_count,
+              swimsuit_male_count,
+              swimsuit_female_count
             ) values (
               ${date}::date,
               ${timeSlot}::public.time_slot,
@@ -265,7 +285,11 @@ const handler = async (req: Request): Promise<Response> => {
               ${herbChoice},
               ${herbSelection === null ? null : sql.json(herbSelection)}::jsonb,
               now(),
-              'customer'
+              'customer',
+              ${guestBreakdown?.male_count ?? null},
+              ${guestBreakdown?.female_count ?? null},
+              ${guestBreakdown?.swimsuit_male_count ?? null},
+              ${guestBreakdown?.swimsuit_female_count ?? null}
             )
             returning id::text, date::text, time_slot::text, guest_name, guest_count, email, phone, water_temperature, reservation_code, confirmation_token, access_token, total_price
           `;

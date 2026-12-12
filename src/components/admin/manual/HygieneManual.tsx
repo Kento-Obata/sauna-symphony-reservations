@@ -10,7 +10,7 @@ import {
   pendingPattern,
   postingNotice,
   type ManualBlock,
-} from "./hygieneManual";
+} from "./hygieneManualContent";
 
 type PrintTarget = "manual" | "notice" | null;
 

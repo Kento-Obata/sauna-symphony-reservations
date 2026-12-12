@@ -16,6 +16,7 @@ import {
   buildEventConfirmationEmail,
   buildLatePaymentRefundEmail,
   confirmEventPaymentByOrderId,
+  eventStaffBreakdownSuffix,
 } from "../_shared/event-payment.ts";
 import { fetchActiveEventOptionItems } from "../_shared/event-notice.ts";
 import {
@@ -183,7 +184,7 @@ const handler = async (req: Request): Promise<Response> => {
       }
       try {
         await sendLineGroupMessage(
-          `【イベント予約】${r.event_title}\n${formatJstDateLabel(r.date)} ${formatTimeRange(r.start_time, r.end_time)}\n${r.guest_name} 様 ${r.guest_count}名（${r.reservation_code}・事前決済）`,
+          `【イベント予約】${r.event_title}\n${formatJstDateLabel(r.date)} ${formatTimeRange(r.start_time, r.end_time)}\n${r.guest_name} 様 ${r.guest_count}名（${r.reservation_code}・事前決済）${eventStaffBreakdownSuffix(r)}`,
         );
       } catch (error) {
         console.error("LINE notification error:", error);

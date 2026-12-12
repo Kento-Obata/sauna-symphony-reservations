@@ -11,6 +11,8 @@ export interface PublicEvent {
   price_note: string | null;
   max_guests_per_reservation: number;
   payment_type: "onsite" | "prepaid";
+  /** 予約時に申し込める水着レンタルの単価(当日の現地払い)。null は申込を受け付けていない */
+  swimsuit_rental_price?: number | null;
 }
 
 export interface PublicEventSlot {
@@ -45,4 +47,10 @@ export interface EventReservationDetails {
   event_venue: string | null;
   price_note: string | null;
   payment_type: "onsite" | "prepaid";
+  // 男女の人数と水着レンタルの枚数(null = 未回答)。水着は当日の現地払いで、単価は予約時点のもの
+  male_count?: number | null;
+  female_count?: number | null;
+  swimsuit_male_count?: number | null;
+  swimsuit_female_count?: number | null;
+  swimsuit_unit_price?: number | null;
 }

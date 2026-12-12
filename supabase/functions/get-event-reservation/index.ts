@@ -13,6 +13,7 @@ import { retrieveOrder } from "../_shared/square.ts";
 import {
   buildEventConfirmationEmail,
   confirmEventPaymentByOrderId,
+  eventStaffBreakdownSuffix,
 } from "../_shared/event-payment.ts";
 import { fetchActiveEventOptionItems } from "../_shared/event-notice.ts";
 import { formatJstDateLabel, formatTimeRange } from "../_shared/event-format.ts";
@@ -50,6 +51,8 @@ const SELECT_RESERVATION = (sql: ReturnType<typeof getDb>, reservationCode: stri
   select r.id::text, r.guest_name, r.guest_count, r.email, r.phone, r.status,
          r.reservation_code, r.total_price, r.payment_status, r.payment_method,
          r.expires_at, r.created_at, r.cancelled_at, r.access_token, r.square_order_id,
+         r.male_count, r.female_count, r.swimsuit_male_count, r.swimsuit_female_count,
+         r.swimsuit_unit_price,
          s.date::text, s.start_time::text, s.end_time::text,
          e.title as event_title, e.slug as event_slug, e.venue as event_venue,
          e.price_note, e.payment_type
@@ -154,7 +157,7 @@ const handler = async (req: Request): Promise<Response> => {
             }
             try {
               await sendLineGroupMessage(
-                `【イベント予約】${r.event_title}\n${formatJstDateLabel(r.date)} ${formatTimeRange(r.start_time, r.end_time)}\n${r.guest_name} 様 ${r.guest_count}名（${r.reservation_code}・事前決済）`,
+                `【イベント予約】${r.event_title}\n${formatJstDateLabel(r.date)} ${formatTimeRange(r.start_time, r.end_time)}\n${r.guest_name} 様 ${r.guest_count}名（${r.reservation_code}・事前決済）${eventStaffBreakdownSuffix(r)}`,
               );
             } catch (error) {
               console.error("LINE notification error:", error);

@@ -30,8 +30,10 @@ import { createPaymentLink, deletePaymentLink } from "../_shared/square.ts";
 import {
   buildEventConfirmationEmail,
   EventReservationNoticeRow,
+  eventStaffBreakdownSuffix,
 } from "../_shared/event-payment.ts";
 import { fetchActiveEventOptionItems } from "../_shared/event-notice.ts";
+import { parseGuestBreakdown, swimsuitTotal } from "../_shared/guest-breakdown.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -53,6 +55,12 @@ interface CreateEventReservationRequest {
   guestCount?: unknown;
   email?: unknown;
   phone?: unknown;
+  // 男女の人数と水着レンタルの枚数(イベントは有料・当日の現地払い)。利用日が 2027-02-01 以降の
+  // 予約で画面が送ってくる。送られてこなければ未回答として保存する
+  maleCount?: unknown;
+  femaleCount?: unknown;
+  swimsuitMaleCount?: unknown;
+  swimsuitFemaleCount?: unknown;
 }
 
 const getDb = () => {
@@ -100,6 +108,15 @@ const handler = async (req: Request): Promise<Response> => {
     const guestCount = body.guestCount as number;
     const email = (body.email as string).trim();
     const phone = String(body.phone).trim();
+
+    const breakdown = parseGuestBreakdown(body, guestCount);
+    if (!breakdown.ok) {
+      return new Response(
+        JSON.stringify({ error: breakdown.error }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400 }
+      );
+    }
+    const guestBreakdown = breakdown.value;
 
     // スロットリング: 照合失敗の検知ではなく作成頻度の制限なので、全リクエストを
     // succeeded=false で記録する（rate-limit ヘルパは succeeded=false のみ数えるため）。
@@ -169,6 +186,25 @@ const handler = async (req: Request): Promise<Response> => {
         );
       }
 
+      // 水着レンタルを申し込まれたら、いまの単価を予約に残す(当日の現地払い。入場料には足さない)。
+      // 確定すると、DB のトリガーがこの単価で当日の会計に載せる
+      let swimsuitUnitPrice: number | null = null;
+      if (guestBreakdown && swimsuitTotal(guestBreakdown) > 0) {
+        const swimsuitRows = await tx`
+          select price::int as price
+          from public.event_option_items
+          where code = 'swimsuit' and active
+          limit 1
+        `;
+        if (!swimsuitRows[0]) {
+          throw errorWithStatus(
+            "現在、水着レンタルの事前申込は受け付けていません。水着の枚数を0枚にしてお申し込みください",
+            'ValidationError',
+          );
+        }
+        swimsuitUnitPrice = Number(swimsuitRows[0].price);
+      }
+
       const totalPrice = slot.price_per_person * guestCount;
       // 0円の prepaid イベントは Square がリンクを作れないため即時確定にフォールバック。
       // prepaid は expires_at（20分）まで席を確保し、期限内の支払い完了で確定する。
@@ -194,7 +230,12 @@ const handler = async (req: Request): Promise<Response> => {
               total_price,
               payment_status,
               payment_method,
-              expires_at
+              expires_at,
+              male_count,
+              female_count,
+              swimsuit_male_count,
+              swimsuit_female_count,
+              swimsuit_unit_price
             ) values (
               ${slotId}::uuid,
               ${guestName},
@@ -207,7 +248,12 @@ const handler = async (req: Request): Promise<Response> => {
               ${totalPrice},
               'unpaid',
               ${isPrepaid ? 'square_online' : 'onsite'},
-              ${isPrepaid ? tx`now() + interval '20 minutes'` : null}
+              ${isPrepaid ? tx`now() + interval '20 minutes'` : null},
+              ${guestBreakdown?.male_count ?? null},
+              ${guestBreakdown?.female_count ?? null},
+              ${guestBreakdown?.swimsuit_male_count ?? null},
+              ${guestBreakdown?.swimsuit_female_count ?? null},
+              ${swimsuitUnitPrice}
             )
             returning id::text, reservation_code, access_token
           `;
@@ -221,10 +267,10 @@ const handler = async (req: Request): Promise<Response> => {
 
       if (!newReservation) throw new Error("予約コードが生成されませんでした");
 
-      return { newReservation, slot, totalPrice, isPrepaid };
+      return { newReservation, slot, totalPrice, isPrepaid, swimsuitUnitPrice };
     });
 
-    const { newReservation, slot, totalPrice, isPrepaid } = result;
+    const { newReservation, slot, totalPrice, isPrepaid, swimsuitUnitPrice } = result;
     console.log("Event reservation created:", newReservation.reservation_code, isPrepaid ? "(prepaid)" : "(onsite)");
 
     const baseUrl = Deno.env.get('APP_BASE_URL') ?? "https://www.u-sauna-private.com";
@@ -310,6 +356,8 @@ const handler = async (req: Request): Promise<Response> => {
         event_title: slot.event_title,
         event_venue: slot.event_venue,
         price_note: slot.price_note,
+        ...(guestBreakdown ?? {}),
+        swimsuit_unit_price: swimsuitUnitPrice,
       };
       const mail = buildEventConfirmationEmail({
         reservation: noticeRow,
@@ -331,7 +379,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     try {
       await sendLineGroupMessage(
-        `【イベント予約】${slot.event_title}\n${dateLabel} ${timeLabel}\n${guestName} 様 ${guestCount}名（${newReservation.reservation_code}）`,
+        `【イベント予約】${slot.event_title}\n${dateLabel} ${timeLabel}\n${guestName} 様 ${guestCount}名（${newReservation.reservation_code}）${eventStaffBreakdownSuffix(guestBreakdown ?? {})}`,
       );
     } catch (error) {
       console.error("LINE notification error:", error);

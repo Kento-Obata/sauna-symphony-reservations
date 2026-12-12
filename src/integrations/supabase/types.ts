@@ -325,9 +325,11 @@ export type Database = {
           created_at: string
           email: string
           expires_at: string | null
+          female_count: number | null
           guest_count: number
           guest_name: string
           id: string
+          male_count: number | null
           payment_method: string | null
           payment_status: string
           phone: string
@@ -337,6 +339,9 @@ export type Database = {
           square_payment_id: string | null
           square_payment_link_id: string | null
           status: string
+          swimsuit_female_count: number | null
+          swimsuit_male_count: number | null
+          swimsuit_unit_price: number | null
           total_price: number
           updated_at: string
         }
@@ -346,9 +351,11 @@ export type Database = {
           created_at?: string
           email: string
           expires_at?: string | null
+          female_count?: number | null
           guest_count: number
           guest_name: string
           id?: string
+          male_count?: number | null
           payment_method?: string | null
           payment_status?: string
           phone: string
@@ -358,6 +365,9 @@ export type Database = {
           square_payment_id?: string | null
           square_payment_link_id?: string | null
           status?: string
+          swimsuit_female_count?: number | null
+          swimsuit_male_count?: number | null
+          swimsuit_unit_price?: number | null
           total_price?: number
           updated_at?: string
         }
@@ -367,9 +377,11 @@ export type Database = {
           created_at?: string
           email?: string
           expires_at?: string | null
+          female_count?: number | null
           guest_count?: number
           guest_name?: string
           id?: string
+          male_count?: number | null
           payment_method?: string | null
           payment_status?: string
           phone?: string
@@ -379,6 +391,9 @@ export type Database = {
           square_payment_id?: string | null
           square_payment_link_id?: string | null
           status?: string
+          swimsuit_female_count?: number | null
+          swimsuit_male_count?: number | null
+          swimsuit_unit_price?: number | null
           total_price?: number
           updated_at?: string
         }
@@ -770,6 +785,7 @@ export type Database = {
           email: string | null
           end_time: string
           expires_at: string | null
+          female_count: number | null
           guest_count: number
           guest_name: string
           herb_choice: string | null
@@ -778,6 +794,7 @@ export type Database = {
           herb_updated_by: string | null
           id: string
           is_confirmed: boolean | null
+          male_count: number | null
           payment_method: string
           payment_status: string
           phone: string
@@ -787,6 +804,8 @@ export type Database = {
           square_payment_link_id: string | null
           start_time: string
           status: string
+          swimsuit_female_count: number | null
+          swimsuit_male_count: number | null
           time_slot: Database["public"]["Enums"]["time_slot"]
           total_price: number
           water_temperature: number
@@ -802,6 +821,7 @@ export type Database = {
           email?: string | null
           end_time?: string
           expires_at?: string | null
+          female_count?: number | null
           guest_count: number
           guest_name: string
           herb_choice?: string | null
@@ -810,6 +830,7 @@ export type Database = {
           herb_updated_by?: string | null
           id?: string
           is_confirmed?: boolean | null
+          male_count?: number | null
           payment_method?: string
           payment_status?: string
           phone: string
@@ -819,6 +840,8 @@ export type Database = {
           square_payment_link_id?: string | null
           start_time?: string
           status?: string
+          swimsuit_female_count?: number | null
+          swimsuit_male_count?: number | null
           time_slot: Database["public"]["Enums"]["time_slot"]
           total_price?: number
           water_temperature: number
@@ -834,6 +857,7 @@ export type Database = {
           email?: string | null
           end_time?: string
           expires_at?: string | null
+          female_count?: number | null
           guest_count?: number
           guest_name?: string
           herb_choice?: string | null
@@ -842,6 +866,7 @@ export type Database = {
           herb_updated_by?: string | null
           id?: string
           is_confirmed?: boolean | null
+          male_count?: number | null
           payment_method?: string
           payment_status?: string
           phone?: string
@@ -851,6 +876,8 @@ export type Database = {
           square_payment_link_id?: string | null
           start_time?: string
           status?: string
+          swimsuit_female_count?: number | null
+          swimsuit_male_count?: number | null
           time_slot?: Database["public"]["Enums"]["time_slot"]
           total_price?: number
           water_temperature?: number

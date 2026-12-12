@@ -19,6 +19,7 @@ import { extractFunctionErrorMessage } from "@/hooks/useEvent";
 import { formatEventDateLabel, formatEventTimeRange } from "@/utils/eventFormat";
 import { getJstTodayYmd } from "@/utils/jstDate";
 import { calcEventCancelFee } from "@/utils/eventCancelFee";
+import { breakdownFromRow, formatGenderSplit, formatSwimsuits, swimsuitTotal } from "@/utils/guestBreakdown";
 import { EVENT_BRING_ITEMS_LINES, EVENT_BRING_ITEMS_TITLE } from "@/utils/eventNotice";
 
 // 決済ページから戻った直後(from=checkout)のポーリング設定。
@@ -126,6 +127,18 @@ export default function EventReservationDetail() {
     return `${amount}（${reservation.price_note || "当日現地払い"}）`;
   };
 
+  // 男女の人数と、申し込まれた水着レンタル(入場料とは別に当日の現地払い)。未回答の予約では出さない
+  const breakdown = breakdownFromRow(reservation);
+  const swimsuitLabel = () => {
+    if (!breakdown) return "";
+    const count = swimsuitTotal(breakdown);
+    if (count === 0) return formatSwimsuits(breakdown);
+    const unitPrice = reservation?.swimsuit_unit_price;
+    return unitPrice == null
+      ? `${formatSwimsuits(breakdown)}（当日現地払い）`
+      : `${formatSwimsuits(breakdown)} ¥${(unitPrice * count).toLocaleString()}（当日現地払い）`;
+  };
+
   const statusPill = (() => {
     if (!reservation) return null;
     switch (reservation.status) {
@@ -224,8 +237,9 @@ export default function EventReservationDetail() {
                 ...(reservation.event_venue ? [["会場", reservation.event_venue]] : []),
                 ["予約コード", reservation.reservation_code],
                 ["お名前", `${reservation.guest_name} 様`],
-                ["人数", `${reservation.guest_count}名`],
+                ["人数", breakdown ? `${reservation.guest_count}名（${formatGenderSplit(breakdown)}）` : `${reservation.guest_count}名`],
                 ["料金", priceLabel()],
+                ...(breakdown ? [["水着レンタル", swimsuitLabel()]] : []),
               ].map(([k, v]) => (
                 <div key={k} className="grid grid-cols-[6rem_1fr] items-baseline gap-4 border-b border-u-ink/10 py-3.5 text-sm">
                   <dt className="text-xs tracking-[0.14em] text-u-ink/80">{k}</dt>

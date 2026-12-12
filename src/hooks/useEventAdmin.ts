@@ -25,6 +25,11 @@ export interface AdminEventReservation {
   expires_at: string | null;
   created_at: string;
   cancelled_at: string | null;
+  // 男女の人数と水着レンタルの枚数(null = 未回答)
+  male_count: number | null;
+  female_count: number | null;
+  swimsuit_male_count: number | null;
+  swimsuit_female_count: number | null;
 }
 
 export type AdminEventSlot = EventSlotRow & {
@@ -60,7 +65,7 @@ export const useAdminEvents = () => {
       const { data, error } = await supabase
         .from("events")
         .select(
-          "*, event_slots(*, event_reservations(id, guest_name, guest_count, email, phone, status, reservation_code, total_price, payment_status, payment_method, expires_at, created_at, cancelled_at))",
+          "*, event_slots(*, event_reservations(id, guest_name, guest_count, email, phone, status, reservation_code, total_price, payment_status, payment_method, expires_at, created_at, cancelled_at, male_count, female_count, swimsuit_male_count, swimsuit_female_count))",
         )
         .order("created_at", { ascending: false });
       if (error) throw error;

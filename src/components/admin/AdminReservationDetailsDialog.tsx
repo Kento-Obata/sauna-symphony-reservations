@@ -12,6 +12,8 @@ import { ReservationDateSelect } from "./reservation-details/ReservationDateSele
 import { ReservationTimeSelect } from "./reservation-details/ReservationTimeSelect";
 import { ReservationMemoEditor } from "./ReservationMemoEditor";
 import { AdminHerbEditor } from "./herbs/AdminHerbEditor";
+import { AdminGuestBreakdownEditor } from "./AdminGuestBreakdownEditor";
+import { asksGuestBreakdown, guestBreakdownQueryKey } from "@/utils/guestBreakdown";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { XCircle, List, Plus, Minus, Trash, User, MessageSquare } from "lucide-react";
 import { formatPrice } from "@/utils/priceCalculations";
@@ -323,6 +325,16 @@ export const AdminReservationDetailsDialog = ({
           console.error("Error updating reservation:", error);
           throw error;
         }
+      }
+
+      // 人数を変えると、DB 側で男女の内訳と水着レンタルが未回答に戻る(古い内訳を残さない)
+      if (updates.guest_count !== undefined) {
+        const breakdownKey = guestBreakdownQueryKey(reservation.id);
+        const before = queryClient.getQueryData<{ male_count?: number | null }>(breakdownKey) ?? reservation;
+        if (before.male_count != null) {
+          toast.info("人数を変えたため、男女の人数と水着レンタルは未回答に戻りました。下の欄から入れ直してください");
+        }
+        await queryClient.invalidateQueries({ queryKey: breakdownKey });
       }
 
       // If options have been modified, update them too
@@ -717,6 +729,14 @@ export const AdminReservationDetailsDialog = ({
               )}
             </div>
           </div>
+
+          {/* 男女の人数・水着レンタル: 利用日が 2027-02-01 以降の予約で聞く。代理入力・変更は「編集」とは別に保存する */}
+          {!isEditing && (asksGuestBreakdown(reservation.date) || reservation.male_count != null) && (
+            <div className="mt-6 space-y-2">
+              <h3 className="text-sm font-medium">男女の人数・水着レンタル</h3>
+              <AdminGuestBreakdownEditor reservationId={reservation.id} reservation={reservation} />
+            </div>
+          )}
 
           {/* ハーブ蒸し: 受付での代理入力・変更（予約内容の「編集」とは別に保存する） */}
           {!isEditing && (

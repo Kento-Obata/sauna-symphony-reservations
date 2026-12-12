@@ -6,6 +6,14 @@ import { useNavigate } from "react-router-dom";
 import { PublicEvent, PublicEventSlot } from "@/types/event";
 import { extractFunctionErrorMessage } from "@/hooks/useEvent";
 import { formatEventDateLabel, formatEventTimeRange } from "@/utils/eventFormat";
+import {
+  EMPTY_GUEST_BREAKDOWN,
+  asksGuestBreakdown,
+  isGenderChosen,
+  resolveGuestBreakdown,
+  swimsuitTotal,
+  type GuestBreakdownInput,
+} from "@/utils/guestBreakdown";
 
 /**
  * イベント予約フォームのコントローラ（useReservationForm と同型のパターン）。
@@ -20,7 +28,14 @@ export const useEventReservationForm = (
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [people, setPeople] = useState("");
+  const [people, setPeopleState] = useState("");
+  // 男女の人数と水着レンタルの枚数(開催日が 2027-02-01 以降の枠でだけ聞く)
+  const [guestBreakdown, setGuestBreakdown] = useState<GuestBreakdownInput>(EMPTY_GUEST_BREAKDOWN);
+  // 人数を変えたら、男女の内訳と水着は選び直してもらう
+  const setPeople = (value: string) => {
+    if (value !== people) setGuestBreakdown(EMPTY_GUEST_BREAKDOWN);
+    setPeopleState(value);
+  };
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const queryClient = useQueryClient();
@@ -29,6 +44,17 @@ export const useEventReservationForm = (
   const selectedSlot = slots.find((slot) => slot.id === selectedSlotId);
   const guestCount = parseInt(people) || 0;
   const totalPrice = event ? event.price_per_person * guestCount : 0;
+
+  const asksBreakdown = asksGuestBreakdown(selectedSlot?.date);
+  // 水着レンタルの単価(当日の現地払い)。null のときは事前の申込を受け付けていないので、枚数は聞かず 0 枚で送る
+  const swimsuitPrice = event?.swimsuit_rental_price ?? null;
+  const offersSwimsuit = asksBreakdown && swimsuitPrice !== null;
+  const breakdownInput: GuestBreakdownInput = offersSwimsuit
+    ? guestBreakdown
+    : { male: guestBreakdown.male, swimsuitMale: 0, swimsuitFemale: 0 };
+  const breakdown = asksBreakdown ? resolveGuestBreakdown(guestCount, breakdownInput) : null;
+  /** 申し込んだ水着レンタルの料金(入場料とは別に、当日の現地払い) */
+  const swimsuitFee = breakdown && swimsuitPrice !== null ? swimsuitTotal(breakdown) * swimsuitPrice : 0;
 
   // 1回の予約で選べる人数上限（残席とイベント上限の小さい方）
   const maxSelectableGuests = selectedSlot && event
@@ -64,6 +90,14 @@ export const useEventReservationForm = (
       toast.error(`この枠でご予約いただける人数は${maxSelectableGuests}名までです`);
       return false;
     }
+    if (asksBreakdown && !isGenderChosen(guestCount, guestBreakdown)) {
+      toast.error("男性・女性の人数を選んでください");
+      return false;
+    }
+    if (asksBreakdown && !breakdown) {
+      toast.error("水着レンタルの枚数を選んでください（ご持参の場合は0枚）");
+      return false;
+    }
     return true;
   };
 
@@ -85,6 +119,13 @@ export const useEventReservationForm = (
           guestCount,
           email: email.trim(),
           phone: phone.trim(),
+          // 聞かない開催日の予約では送らない(サーバーは未回答として保存する)
+          ...(breakdown && {
+            maleCount: breakdown.male_count,
+            femaleCount: breakdown.female_count,
+            swimsuitMaleCount: breakdown.swimsuit_male_count,
+            swimsuitFemaleCount: breakdown.swimsuit_female_count,
+          }),
         },
       });
 
@@ -112,6 +153,8 @@ export const useEventReservationForm = (
           guestCount,
           totalPrice: data.totalPrice ?? totalPrice,
           priceNote: event.price_note,
+          breakdown,
+          swimsuitFee,
         },
         replace: true,
       });
@@ -141,6 +184,13 @@ export const useEventReservationForm = (
     setPeople,
     guestCount,
     totalPrice,
+    guestBreakdown,
+    setGuestBreakdown,
+    asksBreakdown,
+    offersSwimsuit,
+    swimsuitPrice,
+    breakdown,
+    swimsuitFee,
     maxSelectableGuests,
     showConfirmDialog,
     setShowConfirmDialog,

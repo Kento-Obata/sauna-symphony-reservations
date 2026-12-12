@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { breakdownFromRow, formatBreakdownForStaff } from "@/utils/guestBreakdown";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -79,7 +80,14 @@ export const EventReservationList = ({ event }: EventReservationListProps) => {
                     {formatEventTimeRange(slot.start_time, slot.end_time)}
                   </TableCell>
                   <TableCell className="font-medium">{reservation.guest_name}</TableCell>
-                  <TableCell className="text-right">{reservation.guest_count}名</TableCell>
+                  <TableCell className="text-right">
+                    {reservation.guest_count}名
+                    {breakdownFromRow(reservation) && (
+                      <div className="whitespace-nowrap text-xs text-muted-foreground">
+                        {formatBreakdownForStaff(breakdownFromRow(reservation)!)}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="text-sm">
                     <div>{reservation.phone}</div>
                     <div className="text-muted-foreground">{reservation.email}</div>

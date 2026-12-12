@@ -16,6 +16,7 @@ import { formatJstDateLabel, formatTimeRange } from "./event-format.ts";
 import { deletePaymentLink, refundPayment } from "./square.ts";
 import { isGroupLimitReached } from "./event-validation.ts";
 import { buildEventBringItemsNotice, buildEventCancelPolicyNotice, EventOptionItem } from "./event-notice.ts";
+import { formatBreakdownStaffLine, formatEventBreakdownEmailLines } from "./guest-breakdown.ts";
 
 // postgresjs のトランザクション/接続(型パッケージ非導入のため構造的に定義)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,7 +38,21 @@ export interface EventReservationNoticeRow {
   event_title: string;
   event_venue: string | null;
   price_note: string | null;
+  // 男女の人数と水着レンタル(未回答の予約は null)。水着は当日の現地払いで、単価は予約時点のもの
+  male_count?: number | null;
+  female_count?: number | null;
+  swimsuit_male_count?: number | null;
+  swimsuit_female_count?: number | null;
+  swimsuit_unit_price?: number | null;
 }
+
+/** スタッフ LINE の予約通知に足す行(先頭の改行つき)。未回答なら空文字 */
+export const eventStaffBreakdownSuffix = (
+  r: Pick<EventReservationNoticeRow, "male_count" | "female_count" | "swimsuit_male_count" | "swimsuit_female_count">,
+): string => {
+  const line = formatBreakdownStaffLine(r);
+  return line ? `\n${line}` : "";
+};
 
 export type ConfirmOutcome =
   | { outcome: "confirmed"; reservation: EventReservationNoticeRow }
@@ -62,6 +77,8 @@ export const confirmEventPaymentByOrderId = async (
     const rows = await tx`
       select r.id::text, r.status, r.payment_status, r.guest_name, r.guest_count, r.email,
              r.reservation_code, r.access_token, r.total_price,
+             r.male_count, r.female_count, r.swimsuit_male_count, r.swimsuit_female_count,
+             r.swimsuit_unit_price,
              s.id::text as slot_id, s.capacity, s.date::text, s.start_time::text, s.end_time::text,
              e.title as event_title, e.venue as event_venue, e.price_note, e.max_groups_per_slot
       from public.event_reservations r
@@ -222,6 +239,9 @@ export const buildEventConfirmationEmail = (params: {
       ? `料金: ${r.total_price.toLocaleString()}円（事前決済済み）`
       : `料金: ${r.total_price.toLocaleString()}円（${r.price_note || "当日現地払い"}）`)
     : `料金: ${r.price_note || "無料"}`;
+  // 男女の人数と、申し込まれた水着レンタル(入場料とは別に当日の現地払い)
+  const breakdownLines = formatEventBreakdownEmailLines(r);
+  const breakdownBlock = breakdownLines.length > 0 ? `\n${breakdownLines.join("\n")}` : "";
 
   const text = `${r.guest_name} 様
 
@@ -229,7 +249,7 @@ export const buildEventConfirmationEmail = (params: {
 
 予約コード: ${r.reservation_code}
 日時: ${dateLabel} ${timeLabel}${r.event_venue ? `\n会場: ${r.event_venue}` : ""}
-人数: ${r.guest_count}名
+人数: ${r.guest_count}名${breakdownBlock}
 ${priceLine}
 
 ${buildEventBringItemsNotice(optionItems)}
@@ -320,6 +340,11 @@ export interface EventReminderRow {
   end_time: string;
   event_title: string;
   event_venue: string | null;
+  male_count?: number | null;
+  female_count?: number | null;
+  swimsuit_male_count?: number | null;
+  swimsuit_female_count?: number | null;
+  swimsuit_unit_price?: number | null;
 }
 
 /** 前日リマインド(イベント)。会場未設定のイベントは店舗開催として所在地を載せる。 */
@@ -337,6 +362,8 @@ export const buildEventReminderEmail = (params: {
 〒811-2127 福岡県糟屋郡宇美町障子岳6-8-4
 Plus Code: 8Q5GHG7V+J5
 Google Maps: https://maps.google.com/maps?q=8Q5GHG7V%2BJ5`;
+  const breakdownLines = formatEventBreakdownEmailLines(r);
+  const breakdownBlock = breakdownLines.length > 0 ? `\n${breakdownLines.join("\n")}` : "";
 
   const text = `${r.guest_name} 様
 
@@ -345,7 +372,7 @@ Google Maps: https://maps.google.com/maps?q=8Q5GHG7V%2BJ5`;
 【ご予約内容】
 予約コード: ${r.reservation_code}
 日時: ${dateLabel} ${timeLabel}
-人数: ${r.guest_count}名
+人数: ${r.guest_count}名${breakdownBlock}
 
 ${buildEventBringItemsNotice(optionItems)}
 

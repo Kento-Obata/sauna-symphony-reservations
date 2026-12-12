@@ -14,6 +14,9 @@ import { useEventReservationForm } from "@/hooks/useEventReservationForm";
 import { formatEventDateLabel, formatEventTimeRange } from "@/utils/eventFormat";
 import { cn } from "@/lib/utils";
 import { EVENT_CANCEL_POLICY_ROWS, EVENT_CANCEL_POLICY_TITLE } from "@/utils/eventNotice";
+import { GenderSplitPicker } from "@/components/site/booking/GenderSplitPicker";
+import { SwimsuitPicker } from "@/components/site/booking/SwimsuitPicker";
+import { formatGenderSplit, formatSwimsuits, isGenderChosen, swimsuitTotal } from "@/utils/guestBreakdown";
 
 interface EventReservationFormProps {
   event: PublicEvent;
@@ -34,6 +37,13 @@ export const EventReservationForm = ({ event, form }: EventReservationFormProps)
     setPeople,
     guestCount,
     totalPrice,
+    guestBreakdown,
+    setGuestBreakdown,
+    asksBreakdown,
+    offersSwimsuit,
+    swimsuitPrice,
+    breakdown,
+    swimsuitFee,
     maxSelectableGuests,
     showConfirmDialog,
     setShowConfirmDialog,
@@ -54,6 +64,8 @@ export const EventReservationForm = ({ event, form }: EventReservationFormProps)
     ? `¥${totalPrice.toLocaleString()}`
     : event.price_note || "無料";
   const isPrepaid = event.payment_type === "prepaid" && totalPrice > 0;
+  const genderChosen = isGenderChosen(guestCount, guestBreakdown);
+  const swimsuitCount = breakdown ? swimsuitTotal(breakdown) : 0;
 
   return (
     <>
@@ -132,6 +144,36 @@ export const EventReservationForm = ({ event, form }: EventReservationFormProps)
           </div>
         </div>
 
+        {asksBreakdown && guestCount > 0 && (
+          <div style={{ animation: "u-fade-up .5s var(--u-ease) both" }}>
+            <p className="mb-3 text-sm tracking-[0.1em]">男性・女性の人数</p>
+            <GenderSplitPicker
+              total={guestCount}
+              value={guestBreakdown.male}
+              onChange={(male) => setGuestBreakdown({ male, swimsuitMale: null, swimsuitFemale: null })}
+            />
+          </div>
+        )}
+
+        {offersSwimsuit && genderChosen && (
+          <div style={{ animation: "u-fade-up .5s var(--u-ease) both" }}>
+            <p className="mb-1 text-sm tracking-[0.1em]">
+              水着レンタル
+              <span className="ml-2 text-xs tracking-normal text-u-ink/65">
+                1枚 ¥{swimsuitPrice!.toLocaleString()}・当日現地払い
+              </span>
+            </p>
+            <p className="mb-3 text-xs text-u-ink/65">水着をご持参の方のぶんは、0枚をお選びください</p>
+            <SwimsuitPicker
+              male={guestBreakdown.male!}
+              female={guestCount - guestBreakdown.male!}
+              swimsuitMale={guestBreakdown.swimsuitMale}
+              swimsuitFemale={guestBreakdown.swimsuitFemale}
+              onChange={(next) => setGuestBreakdown({ ...guestBreakdown, ...next })}
+            />
+          </div>
+        )}
+
         <div className={cn("rounded-2xl border border-u-ink/10 bg-white/40 p-5 transition-opacity", guestCount > 0 ? "opacity-100" : "opacity-50")}>
           <div className="flex items-end justify-between">
             <span className="text-[0.6875rem] tracking-[0.2em] text-u-ink/70">料金</span>
@@ -143,6 +185,15 @@ export const EventReservationForm = ({ event, form }: EventReservationFormProps)
               {isPrepaid
                 ? "・事前決済（オンライン）"
                 : event.price_note ? `・${event.price_note}` : "・当日現地払い"}
+            </p>
+          )}
+          {swimsuitFee > 0 && (
+            <p className="mt-3 flex items-baseline justify-between gap-3 border-t border-u-ink/10 pt-3 text-xs text-u-ink/75">
+              <span>
+                水着レンタル ¥{swimsuitPrice!.toLocaleString()} × {swimsuitCount}枚
+                <span className="block text-u-ink/65">上の料金とは別に、当日現地でお支払いください</span>
+              </span>
+              <span className="u-num shrink-0 text-base">¥{swimsuitFee.toLocaleString()}</span>
             </p>
           )}
         </div>
@@ -188,8 +239,16 @@ export const EventReservationForm = ({ event, form }: EventReservationFormProps)
                 <dl className="mt-4">
                   {[
                     ["お名前", name],
-                    ["人数", `${guestCount}名`],
+                    ["人数", breakdown ? `${guestCount}名（${formatGenderSplit(breakdown)}）` : `${guestCount}名`],
                     ["料金", priceLabel],
+                    ...(breakdown && offersSwimsuit
+                      ? [[
+                          "水着レンタル",
+                          swimsuitCount > 0
+                            ? `${formatSwimsuits(breakdown)} ¥${swimsuitFee.toLocaleString()}（当日現地払い）`
+                            : formatSwimsuits(breakdown),
+                        ]]
+                      : []),
                   ].map(([k, v]) => (
                     <div key={k} className="grid grid-cols-[5rem_1fr] gap-3 border-b border-u-ink/10 py-3 text-sm">
                       <dt className="text-xs tracking-[0.12em] text-u-ink/65">{k}</dt>

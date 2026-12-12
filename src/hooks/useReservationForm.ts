@@ -10,6 +10,12 @@ import { isShopClosed } from "@/utils/dateUtils";
 import { getJstTodayYmd } from "@/utils/jstDate";
 import { ReservationOption } from "@/types/option";
 import { createHerbInput, herbTiersPayload, type HerbInput } from "@/utils/herbs";
+import {
+  EMPTY_GUEST_BREAKDOWN,
+  asksGuestBreakdown,
+  resolveGuestBreakdown,
+  type GuestBreakdownInput,
+} from "@/utils/guestBreakdown";
 
 export const useReservationForm = () => {
   const [date, setDate] = useState<Date | undefined>(undefined);
@@ -17,7 +23,14 @@ export const useReservationForm = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [people, setPeople] = useState("");
+  const [people, setPeopleState] = useState("");
+  // 男女の人数と水着レンタルの枚数(利用日が 2027-02-01 以降の予約でだけ聞く)
+  const [guestBreakdown, setGuestBreakdown] = useState<GuestBreakdownInput>(EMPTY_GUEST_BREAKDOWN);
+  // 人数を変えたら、男女の内訳と水着は選び直してもらう
+  const setPeople = (value: string) => {
+    if (value !== people) setGuestBreakdown(EMPTY_GUEST_BREAKDOWN);
+    setPeopleState(value);
+  };
   // 'onsite'(現地払い・従来フロー) / 'square_online'(事前決済: 支払い完了で確定)
   // 既定は事前決済(オーナー要望 2026-07-11)
   const [paymentMethod, setPaymentMethod] = useState<"onsite" | "square_online">("square_online");
@@ -37,7 +50,8 @@ export const useReservationForm = () => {
     setName("");
     setEmail("");
     setPhone("");
-    setPeople("");
+    setPeopleState("");
+    setGuestBreakdown(EMPTY_GUEST_BREAKDOWN);
     setPaymentMethod("square_online");
     setSelectedOptions([]);
     setHerb(createHerbInput("recommended"));
@@ -83,6 +97,10 @@ export const useReservationForm = () => {
       toast.error("人数を選択してください");
       return false;
     }
+    if (asksGuestBreakdown(format(date, "yyyy-MM-dd")) && !resolveGuestBreakdown(parseInt(people), guestBreakdown)) {
+      toast.error("男女の人数と水着レンタルの枚数を選んでください");
+      return false;
+    }
     return true;
   };
 
@@ -118,7 +136,11 @@ export const useReservationForm = () => {
       }
 
       const guestCount = parseInt(people);
-      
+      // 聞かない利用日の予約では送らない(サーバーは未回答として保存する)
+      const breakdown = asksGuestBreakdown(format(date, "yyyy-MM-dd"))
+        ? resolveGuestBreakdown(guestCount, guestBreakdown)
+        : null;
+
       console.log("Creating reservation via edge function");
 
       // Call the create-reservation edge function
@@ -136,6 +158,12 @@ export const useReservationForm = () => {
           selectedOptions: selectedOptions,
           herbChoice: herb.choice,
           herbTiers: herbTiersPayload(herb),
+          ...(breakdown && {
+            maleCount: breakdown.male_count,
+            femaleCount: breakdown.female_count,
+            swimsuitMaleCount: breakdown.swimsuit_male_count,
+            swimsuitFemaleCount: breakdown.swimsuit_female_count,
+          }),
         }
       });
 
@@ -202,6 +230,8 @@ export const useReservationForm = () => {
     setPhone,
     people,
     setPeople,
+    guestBreakdown,
+    setGuestBreakdown,
     paymentMethod,
     setPaymentMethod,
     selectedOptions,
